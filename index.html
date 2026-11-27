@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Dice Roller</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --accent: #7c5cff; --accent2: #ff5c8a; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+    overflow: hidden;
+    color: #fff;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+    cursor: pointer;
+    background: linear-gradient(-45deg, #1a1030, #2a1650, #0f2035, #2b1040);
+    background-size: 400% 400%;
+    animation: gradientShift 18s ease infinite;
+  }
+  @keyframes gradientShift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  /* Floating glow orbs */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: .55;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .orb.a { width: 380px; height: 380px; background: var(--accent); top: -120px; left: -100px; animation: floatA 14s ease-in-out infinite; }
+  .orb.b { width: 320px; height: 320px; background: var(--accent2); bottom: -100px; right: -80px; animation: floatB 17s ease-in-out infinite; }
+  .orb.c { width: 240px; height: 240px; background: #2ec4b6; bottom: 20%; left: 10%; animation: floatA 20s ease-in-out infinite reverse; }
+  @keyframes floatA {
+    0%, 100% { transform: translate(0,0) scale(1); }
+    50%      { transform: translate(60px, 80px) scale(1.15); }
+  }
+  @keyframes floatB {
+    0%, 100% { transform: translate(0,0) scale(1); }
+    50%      { transform: translate(-70px, -60px) scale(1.1); }
+  }
+
+  .stage {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1rem;
+  }
+
+  /* 3D stage: perspective lives here */
+  .scene {
+    position: relative;
+    width: 320px;
+    height: 320px;
+    display: grid;
+    place-items: center;
+    perspective: 1100px;
+    touch-action: manipulation;
+  }
+
+  /* Soft glow behind the die */
+  .glow {
+    position: absolute;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,92,255,.55), transparent 70%);
+    pointer-events: none;
+    opacity: .55;
+    z-index: 0;
+    transition: opacity .35s, transform .35s;
+  }
+  .scene:hover .glow { opacity: .9; transform: scale(1.15); }
+  .scene.rolling .glow { opacity: 1; transform: scale(1.4); }
+
+  /* The cube */
+  .cube {
+    position: relative;
+    z-index: 1;
+    width: 180px;
+    height: 180px;
+    transform-style: preserve-3d;
+    transition: transform 1.6s cubic-bezier(.2, .8, .2, 1);
+    will-change: transform;
+  }
+
+  /* Each face of the cube */
+  .face {
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #ffffff, #dcdcf0);
+    box-shadow: inset 0 0 14px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.06);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    padding: 16px;
+    gap: 8px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  /* Position each face on the cube (edge 180px → half = 90px) */
+  .face.front  { transform: translateZ(90px); }
+  .face.back   { transform: rotateY(180deg) translateZ(90px); }
+  .face.right  { transform: rotateY(90deg)  translateZ(90px); }
+  .face.left   { transform: rotateY(-90deg) translateZ(90px); }
+  .face.top    { transform: rotateX(90deg)  translateZ(90px); }
+  .face.bottom { transform: rotateX(-90deg) translateZ(90px); }
+
+  .pip {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #4a4a6a, #14141f);
+    box-shadow: inset 0 -1px 2px rgba(255,255,255,.15);
+  }
+
+  .hint {
+    font-size: .8rem;
+    color: rgba(255,255,255,.55);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .roll-btn {
+    position: relative;
+    z-index: 1;
+    font: inherit;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 1rem 3.5rem;
+    border: none;
+    border-radius: 14px;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    background-size: 200% 200%;
+    animation: btnGradient 6s ease infinite;
+    box-shadow: 0 10px 30px rgba(124,92,255,.45);
+    transition: transform .1s, box-shadow .2s, opacity .2s;
+  }
+  .roll-btn:hover { box-shadow: 0 14px 40px rgba(255,92,138,.55); }
+  .roll-btn:active { transform: scale(.96); }
+  .roll-btn:disabled { opacity: .55; cursor: not-allowed; animation-play-state: paused; }
+  @keyframes btnGradient {
+    0%, 100% { background-position: 0% 50%; }
+    50%      { background-position: 100% 50%; }
+  }
+
+  /* Small phones */
+  @media (max-width: 420px) {
+    .scene { width: 260px; height: 260px; }
+    .cube { width: 150px; height: 150px; }
+    .face.front  { transform: translateZ(75px); }
+    .face.back   { transform: rotateY(180deg) translateZ(75px); }
+    .face.right  { transform: rotateY(90deg) translateZ(75px); }
+    .face.left   { transform: rotateY(-90deg) translateZ(75px); }
+    .face.top    { transform: rotateX(90deg) translateZ(75px); }
+    .face.bottom { transform: rotateX(-90deg) translateZ(75px); }
+    .face { padding: 13px; gap: 6px; border-radius: 13px; }
+    .roll-btn { padding: .9rem 2.5rem; font-size: 1rem; }
+  }
+
+  /* Respect reduced-motion for decorative stuff (the die still animates) */
+  @media (prefers-reduced-motion: reduce) {
+    body { animation: none; }
+    .orb { animation: none; }
+    .roll-btn { animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="orb a"></div>
+  <div class="orb b"></div>
+  <div class="orb c"></div>
+
+  <div class="stage">
+    <div class="scene" id="scene" role="button" tabindex="0" aria-label="Roll the dice">
+      <div class="glow"></div>
+      <div class="cube" id="cube"></div>
+    </div>
+    <p class="hint">tap anywhere to roll</p>
+  </div>
+
+  <button class="roll-btn" id="rollBtn">Roll</button>
+
+  <script>
+    // Pip grid indices for each face value (0-8 in a 3x3 grid)
+    const FACES = {
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+    const FACE_NAMES = ['front', 'back', 'right', 'left', 'top', 'bottom'];
+    const FACE_NUMS  = [1, 6, 3, 4, 2, 5]; // opposite pairs sum to 7
+
+    // Rotations that bring each face toward the viewer
+    const TARGETS = {
+      1: { rx: 0,   ry: 0 },
+      2: { rx: -90, ry: 0 },
+      3: { rx: 0,   ry: -90 },
+      4: { rx: 0,   ry: 90 },
+      5: { rx: 90,  ry: 0 },
+      6: { rx: 0,   ry: 180 }
+    };
+
+    const cube    = document.getElementById('cube');
+    const scene   = document.getElementById('scene');
+    const rollBtn = document.getElementById('rollBtn');
+
+    // Build the six faces with correct pips baked in
+    FACE_NUMS.forEach((num, i) => {
+      const face = document.createElement('div');
+      face.className = `face ${FACE_NAMES[i]}`;
+      for (let p = 0; p < 9; p++) {
+        const pip = document.createElement('div');
+        pip.className = 'pip';
+        if (!FACES[num].includes(p)) pip.style.visibility = 'hidden';
+        face.appendChild(pip);
+      }
+      cube.appendChild(face);
+    });
+
+    let currentRx = 0, currentRy = 0, currentRz = 0;
+    let rolling = false;
+
+    // Return the smallest angle > current + minSpin that is congruent to target (mod 360)
+    function nextAngle(current, target, minSpin) {
+      const minAngle = current + minSpin;
+      const diff = ((target - minAngle) % 360 + 360) % 360;
+      return minAngle + diff;
+    }
+
+    function roll() {
+      if (rolling) return;
+      rolling = true;
+      rollBtn.disabled = true;
+      scene.classList.add('rolling');
+
+      const n = 1 + Math.floor(Math.random() * 6);
+      const t = TARGETS[n];
+
+      // Spin at least one full turn on X and Y, plus a random Z twist
+      currentRx = nextAngle(currentRx, t.rx, 360);
+      currentRy = nextAngle(currentRy, t.ry, 360);
+      currentRz += 90 * (1 + Math.floor(Math.random() * 3));
+
+      cube.style.transform =
+        `rotateX(${currentRx}deg) rotateY(${currentRy}deg) rotateZ(${currentRz}deg)`;
+
+      setTimeout(() => {
+        scene.classList.remove('rolling');
+        rollBtn.disabled = false;
+        rolling = false;
+      }, 1600);
+    }
+
+    // Click anywhere rolls (except the button, which has its own handler)
+    document.body.addEventListener('click', (e) => {
+      if (e.target.closest('#rollBtn')) return;
+      roll();
+    });
+    rollBtn.addEventListener('click', roll);
+
+    // Keyboard: Space or Enter rolls
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.key === 'Enter') {
+        if (document.activeElement?.tagName === 'BUTTON') return;
+        e.preventDefault();
+        roll();
+      }
+    });
+  </script>
+</body>
+</html>
